@@ -1,7 +1,75 @@
 -- PRISM KPI queries (BigQuery)
--- A selection from SQL Documentation.docx
+-- The team's original queries are in SQL Documentation.docx.
+-- Queries marked "Corrected" replace an original that gave the wrong answer.
+-- They have been tested on a small sample, not re-run on the PRISM warehouse.
 
--- Customer acquisition cost by year
+-- 1. Revenue, cost of goods and gross margin by month (Corrected)
+-- The original joined orders to order lines before adding up revenue, so an
+-- order with three items had its revenue counted three times. Costs are now
+-- totalled per order first, which leaves one row per order.
+WITH order_costs AS (
+    SELECT
+        ti.transaction_id,
+        SUM(ti.item_quantity * pc.cost_of_item) AS cogs
+    FROM warehouse.transactionsanditems ti
+    JOIN warehouse.product_costs pc
+    USING(item_id)
+    GROUP BY ti.transaction_id
+)
+SELECT
+    DATE_TRUNC(t.date, MONTH) AS month,
+    ROUND(SUM(t.transaction_revenue), 2) AS total_revenue,
+    ROUND(SUM(oc.cogs), 2) AS total_cogs,
+    ROUND(SUM(t.transaction_revenue) - SUM(oc.cogs), 2) AS gross_profit,
+    ROUND(SAFE_DIVIDE(SUM(t.transaction_revenue) - SUM(oc.cogs), SUM(t.transaction_revenue)), 3) AS gross_margin
+FROM warehouse.transactions t
+JOIN order_costs oc
+USING(transaction_id)
+GROUP BY month
+ORDER BY month;
+
+-- 2. Revenue growth by quarter
+WITH quarterly AS (
+    SELECT
+        DATE_TRUNC(date, QUARTER) AS quarter,
+        SUM(transaction_revenue) AS revenue
+    FROM warehouse.transactions
+    GROUP BY quarter
+)
+SELECT
+    quarter,
+    ROUND(revenue, 2) AS revenue,
+    ROUND(100 * (revenue / LAG(revenue) OVER (ORDER BY quarter) - 1), 1) AS growth_pct
+FROM quarterly
+ORDER BY quarter;
+
+-- 3. Average order value by year
+SELECT
+    EXTRACT(YEAR FROM date) AS year,
+    COUNT(DISTINCT transaction_id) AS total_orders,
+    ROUND(SUM(transaction_revenue) / COUNT(DISTINCT transaction_id), 2) AS aov
+FROM warehouse.transactions
+GROUP BY year
+ORDER BY year;
+
+-- 4. Purchases and return rate by month
+WITH returns AS (
+    SELECT transaction_id, item_id, SUM(return_quantity) AS returned
+    FROM warehouse.product_returns
+    GROUP BY transaction_id, item_id
+)
+SELECT
+    DATE_TRUNC(ti.date, MONTH) AS month,
+    SUM(ti.item_quantity) AS purchased,
+    COALESCE(SUM(r.returned), 0) AS returned,
+    ROUND(COALESCE(SUM(r.returned), 0) / SUM(ti.item_quantity), 3) AS return_rate
+FROM warehouse.transactionsanditems ti
+LEFT JOIN returns r
+USING(transaction_id, item_id)
+GROUP BY month
+ORDER BY month;
+
+-- 5. Customer acquisition cost by year
 WITH marketing_spend AS (
     SELECT
         EXTRACT(YEAR FROM date) AS year,
@@ -29,7 +97,9 @@ JOIN customers_acquired ca
 USING(year)
 ORDER BY ms.year;
 
--- Lifetime value by year
+-- 6. Lifetime value by year
+-- Lifespan is the average gap between first and last purchase, for customers
+-- who bought more than once. It leaves out single-purchase customers.
 WITH aov_by_year AS (
     SELECT
         EXTRACT(YEAR FROM s.date) AS year,
@@ -68,7 +138,7 @@ USING(year),
     customer_lifespan cl
 ORDER BY a.year;
 
--- Lifetime value to acquisition cost ratio by year
+-- 7. Lifetime value to acquisition cost ratio by year
 WITH marketing_spend AS (
     SELECT
         EXTRACT(YEAR FROM date) AS year,

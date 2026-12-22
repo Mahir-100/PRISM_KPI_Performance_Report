@@ -17,6 +17,15 @@ Earlier reports for PRISM had shown conflicting figures, so the team agreed one 
 
 Acquisition cost was 46% lower in 2024 than in 2023, while average order value rose. The 2024 data only covers January to March, so it isn't a like-for-like comparison with a full year.
 
+## Corrections
+
+Some figures in the original slides and dashboard need care:
+
+- **Revenue and gross margin can't be relied on.** The original query joined orders to order lines before adding up revenue, so orders with several items were counted more than once. Its 2023 total is £5.85M, against £4.60M in the follow-up project. `kpi_queries.sql` has a corrected version.
+- **Lifetime value is probably too low.** The formula multiplies orders per year by an average lifespan of about half a year, which works out at less than one order per customer. Customers actually averaged about 1.9 orders in a year. Lifetime value and its ratio to acquisition cost are best used to compare years, not as amounts in pounds.
+
+The corrected queries were tested on a small sample, not re-run on the PRISM warehouse, so I have left revenue and margin out of the table above.
+
 ## How the main KPIs are defined
 
 - **Customer acquisition cost:** total spend across five ad platforms, divided by the number of customers who bought through paid clicks.
@@ -25,8 +34,8 @@ Acquisition cost was 46% lower in 2024 than in 2023, while average order value r
 
 ## Files
 
-- [`kpi_queries.sql`](kpi_queries.sql): three of the main queries
-- `SQL Documentation.docx`: queries for the KPIs, with the tables each one uses
+- [`kpi_queries.sql`](kpi_queries.sql): the main queries, including the corrected ones
+- `SQL Documentation.docx`: the team's original queries, with the tables each one uses
 - `KPI Dashboard.pbix`: Power BI dashboard (needs Power BI Desktop)
 - `KPI Presentation.pptx`: summary for the client
 
